@@ -9,6 +9,7 @@ static const juce::Colour kCYellow { 0xfff5c842 };
 static const juce::Colour kCDim    { 0xff1a3a1a };
 static const juce::Colour kCBorder { 0xff1a3a1a };
 static const juce::Colour kCSteel  { 0xff7acc8a };
+static const juce::Colour kCGreenDim { 0xff0a280a };
 
 class ClassicKnobLAF : public juce::LookAndFeel_V4
 {
@@ -71,13 +72,19 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CScopeComponent)
 };
 
-class ClassicPhaseAudioProcessorEditor : public juce::AudioProcessorEditor
+class ClassicPhaseAudioProcessorEditor : public juce::AudioProcessorEditor,
+                                         public juce::Timer
 {
 public:
     ClassicPhaseAudioProcessorEditor(ClassicPhaseAudioProcessor&);
     ~ClassicPhaseAudioProcessorEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    void timerCallback() override
+    {
+        circuitPulsePhase = std::fmod(circuitPulsePhase + 0.004f, 1.0f);
+        repaint();
+    }
 private:
     ClassicPhaseAudioProcessor& audioProcessor;
     CScopeComponent scope;
@@ -95,6 +102,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> rateAtt,depthAtt,resonanceAtt,mixAtt;
     void drawLightningBranch(juce::Graphics&,float,float,float,float,float,int);
     void drawLightning(juce::Graphics&);
+    void drawElectronicsBackground(juce::Graphics&);
+    float circuitPulsePhase = 0.0f;
     juce::Random rng{22222LL};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClassicPhaseAudioProcessorEditor)
 };

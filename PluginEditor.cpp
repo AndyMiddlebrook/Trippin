@@ -1,13 +1,89 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+// PCB circuit trace data -- normalised x1,y1,x2,y2 pairs
+static const float kCPTraces[][4] =
+{
+    { 0.10f, 0.00f, 0.10f, 0.40f },
+    { 0.10f, 0.40f, 0.30f, 0.40f },
+    { 0.30f, 0.40f, 0.30f, 0.20f },
+    { 0.30f, 0.20f, 0.60f, 0.20f },
+    { 0.60f, 0.20f, 0.60f, 0.50f },
+    { 0.60f, 0.50f, 0.90f, 0.50f },
+    { 0.90f, 0.50f, 0.90f, 0.80f },
+    { 0.90f, 0.80f, 0.70f, 0.80f },
+    { 0.70f, 0.80f, 0.70f, 0.60f },
+    { 0.70f, 0.60f, 0.45f, 0.60f },
+    { 0.45f, 0.60f, 0.45f, 0.90f },
+    { 0.20f, 0.00f, 0.20f, 0.15f },
+    { 0.20f, 0.15f, 0.50f, 0.15f },
+    { 0.50f, 0.15f, 0.50f, 0.35f },
+    { 0.80f, 0.00f, 0.80f, 0.30f },
+    { 0.80f, 0.30f, 0.65f, 0.30f },
+    { 0.00f, 0.65f, 0.15f, 0.65f },
+    { 0.15f, 0.65f, 0.15f, 0.85f },
+    { 0.35f, 0.70f, 0.35f, 0.90f },
+    { 0.55f, 0.04f, 0.55f, 0.14f },
+    { 0.75f, 0.45f, 0.75f, 0.65f },
+    { 0.05f, 0.30f, 0.10f, 0.30f },
+    { 0.40f, 0.90f, 0.60f, 0.90f },
+};
+static constexpr int kCPNumTraces = 23;
+
+void ClassicPhaseAudioProcessorEditor::drawElectronicsBackground(juce::Graphics& g)
+{
+    auto bounds = getLocalBounds().toFloat();
+    float W = bounds.getWidth(), H = bounds.getHeight();
+
+    g.setColour(kCGreenDim.brighter(0.6f));
+    for(int i = 0; i < kCPNumTraces; ++i)
+        g.drawLine(kCPTraces[i][0]*W, kCPTraces[i][1]*H,
+                   kCPTraces[i][2]*W, kCPTraces[i][3]*H, 1.0f);
+
+    g.setColour(kCGreen.withAlpha(0.18f));
+    for(int i = 0; i < kCPNumTraces; ++i)
+    {
+        g.fillEllipse(kCPTraces[i][0]*W-2.0f, kCPTraces[i][1]*H-2.0f, 4.0f, 4.0f);
+        g.fillEllipse(kCPTraces[i][2]*W-2.0f, kCPTraces[i][3]*H-2.0f, 4.0f, 4.0f);
+    }
+
+    g.setColour(kCGreen.withAlpha(0.13f));
+    auto drawR = [&](float cx, float cy){ g.drawRect(cx-9.0f, cy-4.0f, 18.0f, 8.0f, 1.0f); };
+    auto drawC = [&](float cx, float cy){
+        g.drawLine(cx-5.0f, cy-7.0f, cx-5.0f, cy+7.0f, 1.5f);
+        g.drawLine(cx+5.0f, cy-7.0f, cx+5.0f, cy+7.0f, 1.5f);
+    };
+    drawR(W*0.20f, H*0.12f);
+    drawR(W*0.85f, H*0.55f);
+    drawC(W*0.60f, H*0.35f);
+    drawC(W*0.30f, H*0.55f);
+    drawR(W*0.50f, H*0.09f);
+    drawC(W*0.70f, H*0.72f);
+
+    float phase = circuitPulsePhase;
+    for(int i = 0; i < kCPNumTraces; ++i)
+    {
+        float offset = std::fmod(phase + (float)i*(1.0f/kCPNumTraces), 1.0f);
+        float x1=kCPTraces[i][0]*W, y1=kCPTraces[i][1]*H;
+        float x2=kCPTraces[i][2]*W, y2=kCPTraces[i][3]*H;
+        float px=x1+(x2-x1)*offset, py=y1+(y2-y1)*offset;
+        g.setColour(kCGreen.withAlpha(0.08f));
+        g.fillEllipse(px-9.0f, py-9.0f, 18.0f, 18.0f);
+        g.setColour(kCGreen.withAlpha(0.55f));
+        g.fillEllipse(px-2.5f, py-2.5f, 5.0f, 5.0f);
+        float trailEnd=std::max(0.0f, offset-0.10f);
+        g.setColour(kCGreen.withAlpha(0.12f));
+        g.drawLine(x1+(x2-x1)*trailEnd, y1+(y2-y1)*trailEnd, px, py, 2.0f);
+    }
+}
+
 void ClassicPhaseAudioProcessorEditor::drawLightningBranch(juce::Graphics& g,float x1,float y1,float angleDeg,float length,float thickness,int depth)
 {
     if(depth<=0||length<4.0f)return;
     float rad=angleDeg*(juce::MathConstants<float>::pi/180.0f);
     float x2=x1+std::sin(rad)*length, y2=y1+std::cos(rad)*length;
     juce::Path seg; seg.startNewSubPath(x1,y1); seg.lineTo(x2,y2);
-    g.setColour(kCYellow);
+    g.setColour(kCGreen);
     g.strokePath(seg,juce::PathStrokeType(std::max(thickness,0.3f)));
     float spread=15.0f+rng.nextFloat()*20.0f;
     float childLen=length*(0.55f+rng.nextFloat()*0.15f);
@@ -47,7 +123,7 @@ ClassicPhaseAudioProcessorEditor::ClassicPhaseAudioProcessorEditor(ClassicPhaseA
     titleLabel.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(titleLabel);
 
-    subtitleLabel.setText(juce::CharPointer_UTF8("Trippin \xc2\xb7 The Physics of Sound"),juce::dontSendNotification);
+    subtitleLabel.setText(juce::CharPointer_UTF8("4-Stage Phaser with Feedback \xc2\xb7 The Physics of Sound"),juce::dontSendNotification);
     subtitleLabel.setFont(juce::Font(juce::FontOptions().withHeight(12.0f)));
     subtitleLabel.setColour(juce::Label::textColourId,kCSteel);
     subtitleLabel.setJustificationType(juce::Justification::centredLeft);
@@ -143,7 +219,8 @@ ClassicPhaseAudioProcessorEditor::ClassicPhaseAudioProcessorEditor(ClassicPhaseA
     resonanceValue.setText(juce::String((int)resonanceSlider.getValue()),juce::dontSendNotification);
     mixValue.setText(juce::String((int)mixSlider.getValue()),juce::dontSendNotification);
 
-    setSize(500,500);
+    setSize(500,480);
+    startTimerHz(30);
 }
 
 ClassicPhaseAudioProcessorEditor::~ClassicPhaseAudioProcessorEditor()
@@ -156,6 +233,7 @@ ClassicPhaseAudioProcessorEditor::~ClassicPhaseAudioProcessorEditor()
 void ClassicPhaseAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(kCBg);
+    drawElectronicsBackground(g);
     drawLightning(g);
     juce::Rectangle<float> ec(10.0f,12.0f,48.0f,48.0f);
     g.setColour(kCDim);g.fillEllipse(ec);g.setColour(kCGreen);g.drawEllipse(ec,2.0f);
@@ -180,7 +258,7 @@ void ClassicPhaseAudioProcessorEditor::resized()
     resonanceValue.setBounds(cols[2]-knobW/2,valueY,knobW,16);mixValue.setBounds(cols[3]-knobW/2,valueY,knobW,16);
     const int bypassY=valueY+16+30;
     bypassButton.setBounds(420,bypassY,60,40);bypassLabel.setBounds(420,bypassY+42,60,16);
-    presetLabel.setBounds(10,getHeight()-52,60,14);
-    presetBox  .setBounds(10,getHeight()-36,300,28);
-    footerLabel.setBounds(0,getHeight()-16,500,16);
+    presetLabel.setBounds(10,getHeight()-72,60,14);
+    presetBox  .setBounds(10,getHeight()-56,300,28);
+    footerLabel.setBounds(0, getHeight()-16,500,16);
 }
